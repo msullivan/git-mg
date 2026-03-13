@@ -108,12 +108,51 @@ func (wd *gitWorkDir) gitCommand(args ...string) *Cmd {
 	return cmd
 }
 
+// gitCommandCaptureStderr is like gitCommand but captures stderr in a buffer
+// instead of forwarding it to os.Stderr. Use cmd.Output() to run the command;
+// stderr is available via stderrBuf.
+func (wd *gitWorkDir) gitCommandCaptureStderr(stderrBuf *bytes.Buffer, args ...string) *Cmd {
+	gitArgs := []string{}
+	if wd.dir != "" {
+		gitArgs = append(gitArgs, "-C", wd.dir)
+	}
+	gitArgs = append(gitArgs, args...)
+	cmd := Command("git", gitArgs...)
+	cmd.Stderr = stderrBuf
+	cmd.Env = GetRestrictedEnv()
+	return cmd
+}
+
+func getDefaultBranch(gwd *gitWorkDir) (string, error) {
+	cmd := gwd.gitCommand("symbolic-ref", "refs/remotes/origin/HEAD")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", errors.WithMessage(err, "unable to determine default branch")
+	}
+	// Output is like "refs/remotes/origin/main" — extract the last component.
+	ref := strings.TrimSpace(string(out))
+	parts := strings.Split(ref, "/")
+	return parts[len(parts)-1], nil
+}
+
 func GetMergeBaseCommitHash(workdir string) (string, error) {
 	gwd := gitWorkDir{workdir}
-	gitCmd := gwd.gitCommand("merge-base", "@{upstream}", "HEAD")
+	var stderr bytes.Buffer
+	// Try to find the merge base with the upstream of the current branch
+	gitCmd := gwd.gitCommandCaptureStderr(&stderr, "merge-base", "@{upstream}", "HEAD")
 	out, err := gitCmd.Output()
 	if err != nil {
-		return "", err
+		defaultBranch, branchErr := getDefaultBranch(&gwd)
+		if branchErr != nil {
+			return "", branchErr
+		}
+		// But if that fails, find the merge base with the default branch
+		gitCmd := gwd.gitCommand("merge-base", defaultBranch, "HEAD")
+		out, err := gitCmd.Output()
+		if err != nil {
+			return "", err
+		}
+		return string(bytes.TrimSpace(out)), nil
 	}
 	return string(bytes.TrimSpace(out)), nil
 }
