@@ -299,7 +299,7 @@ func getChangesViaStatus(workdir string, sc *syncCookie) (changedFiles []string,
 }
 
 func remoteGitFetchCmd(cfg *config, workdir string) (*gitapi.Cmd, error) {
-	shCmd := "flock --nonblock {{.RemoteDir}}/.git/FETCH_HEAD {{.GitRemotePath}} -C {{.RemoteDir}} fetch -q origin master < /dev/null > /dev/null 2>&1 &"
+	shCmd := "flock --nonblock {{.RemoteDir}}/.git/FETCH_HEAD {{.GitRemotePath}} -C {{.RemoteDir}} fetch -q origin < /dev/null > /dev/null 2>&1 &"
 	tmpl := template.Must(template.New("remoteGitFetchCmd").Parse(shCmd)).Option("missingkey=error")
 	shCmdFmt := struct {
 		RemoteDir     string
@@ -574,7 +574,7 @@ fi
 
 if [[ $head_hash != {{.CommitHash}} ]]; then
   if ! {{.GitRemotePath}} -C {{.RemoteDir}} cat-file -e {{.CommitHash}}; then
-    {{.GitRemotePath}} -C {{.RemoteDir}} fetch -q origin master || exit 1
+    {{.GitRemotePath}} -C {{.RemoteDir}} fetch -q origin || exit 1
     # If the hash still does not exist, we try to error out with a nice error message
     if ! {{.GitRemotePath}} -C {{.RemoteDir}} cat-file -e {{.CommitHash}}; then
       echo "ERROR: {{.CommitHash}} does not exist on {{.RemoteDir}}. Did you link your local repo to the correct remote repo?" >&2
