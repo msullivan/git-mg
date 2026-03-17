@@ -247,10 +247,9 @@ func gitSyncCmd(cfg *config, sc *syncCookie) (*gitapi.Cmd, error) {
 
 func sshStageRemoteChangesCmd(cfg *config, changedFiles []string) (*gitapi.Cmd, error) {
 	bashCmdArgs := make([]string, 0, 16)
-	bashCmdArgs = append(bashCmdArgs, cfg.gitRemotePath, "-C", cfg.remoteDir(), "add", "$(")
-	bashCmdArgs = append(bashCmdArgs, cfg.gitRemotePath, "-C", cfg.remoteDir(), "ls-files", "-c", "-o")
-	bashCmdArgs = append(bashCmdArgs, changedFiles...)
-	bashCmdArgs = append(bashCmdArgs, ")")
+	bashCmdArgs = append(bashCmdArgs, cfg.gitRemotePath, "-C", cfg.remoteDir(), "ls-files", "-z", "-c", "-o")
+	bashCmdArgs = append(bashCmdArgs, gitapi.BashQuote(changedFiles...)...)
+	bashCmdArgs = append(bashCmdArgs, "|", "xargs", "-0", cfg.gitRemotePath, "-C", cfg.remoteDir(), "add", "--")
 	sshCmd := makeSSHCmd(cfg, cfg.remoteSSHAddr(), bashCmdArgs)
 	return sshCmd, nil
 }
