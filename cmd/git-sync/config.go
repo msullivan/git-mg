@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/url"
 	"strings"
 
 	"github.com/msolo/git-mg/gitapi"
@@ -18,15 +19,64 @@ type config struct {
 	excludePaths       []string
 	remoteName         string
 	remoteURL          string
+	remote             remoteInfo
 	gitConfig          gitapi.GitConfig
 }
 
+// remoteInfo holds the parsed components of a remote URL.
+type remoteInfo struct {
+	addr string // SSH address: "user@host" or "host"
+	port string // SSH port, or "" for default
+	dir  string // path on the remote
+}
+
+// parseRemoteURL parses both ssh:// URLs and SCP-style [user@]host:path URLs.
+func parseRemoteURL(rawURL string) (remoteInfo, error) {
+	if strings.HasPrefix(rawURL, "ssh://") {
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return remoteInfo{}, errors.Errorf("invalid ssh URL %q: %s", rawURL, err)
+		}
+		addr := u.Hostname()
+		if u.User != nil {
+			addr = u.User.Username() + "@" + addr
+		}
+		dir := u.Path
+		if dir == "" {
+			return remoteInfo{}, errors.Errorf("invalid ssh URL %q: missing path", rawURL)
+		}
+		return remoteInfo{
+			addr: addr,
+			port: u.Port(),
+			dir:  dir,
+		}, nil
+	}
+	// SCP-style: [user@]host:path
+	parts := strings.SplitN(rawURL, ":", 2)
+	if len(parts) != 2 {
+		return remoteInfo{}, errors.Errorf("invalid remote URL %q: expected [user@]host:path or ssh://[user@]host[:port]/path", rawURL)
+	}
+	return remoteInfo{
+		addr: parts[0],
+		dir:  parts[1],
+	}, nil
+}
+
 func (cfg config) remoteSSHAddr() string {
-	return strings.Split(cfg.remoteURL, ":")[0]
+	return cfg.remote.addr
 }
 
 func (cfg config) remoteDir() string {
-	return strings.Split(cfg.remoteURL, ":")[1]
+	return cfg.remote.dir
+}
+
+func (cfg config) remotePort() string {
+	return cfg.remote.port
+}
+
+// rsyncRemoteURL returns the remote in rsync-compatible [user@]host:path form.
+func (cfg config) rsyncRemoteURL() string {
+	return cfg.remote.addr + ":" + cfg.remote.dir
 }
 
 func (cfg config) fsmonitorEnabled() bool {
@@ -71,6 +121,10 @@ func readConfigFromGit(remoteName string) (*config, error) {
 	cfg.remoteURL = strings.TrimSpace(gitConfig.Get(remoteURLKey))
 	if cfg.remoteURL == "" {
 		return nil, errors.Errorf("no url specified for remote name %q %#v", cfg.remoteName, gitConfig)
+	}
+	cfg.remote, err = parseRemoteURL(cfg.remoteURL)
+	if err != nil {
+		return nil, err
 	}
 
 	cfg.fsmonitorLocalPath = gitConfig.Get("core.fsmonitor")

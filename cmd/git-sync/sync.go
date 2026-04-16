@@ -44,6 +44,9 @@ func makeSSHArgs(cfg *config, addr string, bashCmdArgs []string) []string {
 	}
 
 	sshArgs := []string{"-F", "/dev/null"}
+	if cfg.remotePort() != "" {
+		sshArgs = append(sshArgs, "-p", cfg.remotePort())
+	}
 	if os.Getenv("GIT_SYNC_DEBUG") != "" {
 		sshArgs = append(sshArgs, "-vvv")
 	}
@@ -386,7 +389,7 @@ func rsyncPushCmd(cfg *config, workdir string, filePaths []string) (*gitapi.Cmd,
 	if cfg.rsyncRemotePath != "" {
 		rsyncCmdArgs = append(rsyncCmdArgs, "--rsync-path", cfg.rsyncRemotePath)
 	}
-	rsyncCmdArgs = append(rsyncCmdArgs, workdir, cfg.remoteURL)
+	rsyncCmdArgs = append(rsyncCmdArgs, workdir, cfg.rsyncRemoteURL())
 
 	cmd := gitapi.Command(cfg.rsyncLocalPath, rsyncCmdArgs...)
 	cmd.Env = gitapi.GetRestrictedEnv()
@@ -431,7 +434,7 @@ func rsyncPullCmd(cfg *config, workdir string, filePaths []string) (*gitapi.Cmd,
 	if cfg.rsyncRemotePath != "" {
 		rsyncCmdArgs = append(rsyncCmdArgs, "--rsync-path", cfg.rsyncRemotePath)
 	}
-	rsyncCmdArgs = append(rsyncCmdArgs, cfg.remoteURL, workdir)
+	rsyncCmdArgs = append(rsyncCmdArgs, cfg.rsyncRemoteURL(), workdir)
 
 	cmd := gitapi.Command(cfg.rsyncLocalPath, rsyncCmdArgs...)
 	cmd.Env = gitapi.GetRestrictedEnv()
